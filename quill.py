@@ -587,8 +587,8 @@ with tab1:
     per_treinadas = ['Diplomacia', 'Iniciativa', 'Luta', 'Ofício (Alquimia)', 'Ofício (Armeiro)', 'Vontade']
     per_outros2 = 2
     per_com_outros2 = ['Ofício (Alquimia)']
-    per_outrosmenos4 = -4
-    per_com_outrosmenos4 = ['Vontade']
+    per_outrosmenos5 = -5
+    per_com_outrosmenos5 = ['Vontade']
 
     #st.sidebar.subheader('Debugging')
     #st.sidebar.write(per_kukan)
@@ -611,11 +611,11 @@ with tab1:
     df["LvlHalf"]  = nivel // 2
     df["Treino"] = np.where(df[col_pericia].isin(per_treinadas), treino, 0)
     df["Outros2"]   = np.where(df[col_pericia].isin(per_com_outros2), per_outros2, 0)
-    df["Outrosmenos4"]   = np.where(df[col_pericia].isin(per_com_outrosmenos4), per_outrosmenos4, 0)
+    df["Outrosmenos5"]   = np.where(df[col_pericia].isin(per_com_outrosmenos5), per_outrosmenos5, 0)
 
 
     # 4) total final
-    df["Total"] = df["ModAtrib"] + df["LvlHalf"] + df["Treino"] + df["Outros2"] + df["Outrosmenos4"]
+    df["Total"] = df["ModAtrib"] + df["LvlHalf"] + df["Treino"] + df["Outros2"] + df["Outrosmenos5"]
 
 
     # ----- Col Pericias
