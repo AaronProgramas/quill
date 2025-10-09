@@ -6,6 +6,10 @@ from html import escape
 import pandas as pd
 import numpy as np
 from ataques_quill import ataque_armado as aa
+from PIL import Image
+import folium
+from streamlit_folium import st_folium
+from branca.element import Template, MacroElement
 # ---------------------------
 # Configuração da página
 # ---------------------------
@@ -618,7 +622,6 @@ with tab1:
     with col_pericias:
         pericias_ui(df)
 
-
 with tab2:
     st.markdown("""
     <style>
@@ -720,8 +723,21 @@ with tab2:
             """, unsafe_allow_html=True)
 
 with tab3:
-    st.subheader("Venenos")
+    # ======= TEMA / ESTILO (apenas visual) =======
+    st.markdown("""
+        <style>
+        .snake-title {font-size:1.4rem; font-weight:700; letter-spacing:.5px}
+        .chip {display:inline-block; padding:4px 10px; border-radius:999px; border:1px solid #1e2b28; margin:0 6px 6px 0; font-size:.85rem}
+        .chip-Contato   {background:rgba(0,255,170,.08)}
+        .chip-Ferimento {background:rgba(0,196,255,.08)}
+        .chip-Inalação  {background:rgba(187,128,255,.10)}
+        .chip-Ingestão  {background:rgba(255,200,120,.10)}
+        </style>
+    """, unsafe_allow_html=True)
 
+    st.markdown('<div class="snake-title">🧪 Venenos</div>', unsafe_allow_html=True)
+
+    # ======= BASE =======
     venenos_rows = [
         {"Veneno": "Bile de dragão",         "Tipo": "Contato",   "CD": 25, "Efeito": "Vítima fica debilitada (fraca).",                                                        "Preço": "T$ 1.000"},
         {"Veneno": "Extrato de lótus negra", "Tipo": "Contato",   "CD": 25, "Efeito": "Vítima cai com −1 PV (10d6 de dano).",                                                    "Preço": "T$ 3.000"},
@@ -737,25 +753,83 @@ with tab3:
         {"Veneno": "Pó de lich",             "Tipo": "Ingestão",  "CD": 25, "Efeito": "1d12 de dano por rodada durante 2d4 rodadas.",                                            "Preço": "T$ 3.000"},
         {"Veneno": "Sonífero",               "Tipo": "Ingestão",  "CD": 20, "Efeito": "Vítima fica inconsciente (enjoada por 1 rodada).",                                        "Preço": "T$ 300"},
     ]
-
     df_ven = pd.DataFrame(venenos_rows)
 
-    st.dataframe(
-        df_ven,
-        use_container_width=True,
-        hide_index=True,
-        column_config={
-            "Veneno": st.column_config.TextColumn("Veneno"),
-            "Tipo":   st.column_config.TextColumn("Tipo"),
-            "CD":     st.column_config.NumberColumn("CD", format="%d"),
-            "Efeito": st.column_config.TextColumn("Efeito", width="medium"),
-            "Preço":  st.column_config.TextColumn("Preço"),
-        },
-    )
+    # campo auxiliar para ordenação por preço
+    def _preco_to_num(p: str) -> int:
+        return int(p.replace("T$", "").replace(".", "").replace(" ", ""))
+    df_ven["Preço_num"] = df_ven["Preço"].apply(_preco_to_num)
+
+    # ======= FILTROS LEVES (apenas navegação/visual) =======
+    colA, colB = st.columns([1,7])
+    with colA:
+        tipos = st.multiselect("Tipo", sorted(df_ven["Tipo"].unique()), [])
+        ordem = st.selectbox("Ordenar por", ["Nome (A→Z)", "CD (↑)", "Preço (↑)", "Preço (↓)"])
+        cd_min, cd_max = int(df_ven["CD"].min()), int(df_ven["CD"].max())
+        faixa_cd = st.slider("CD", cd_min, cd_max, (cd_min, cd_max))
+        # ======= CHIPS DE TIPO =======
+        st.markdown('<div>', unsafe_allow_html=True)
+        for t in sorted(df_ven["Tipo"].unique()):
+            st.markdown(f'<span class="chip chip-{t}">{t}</span>', unsafe_allow_html=True)
+        st.markdown('</div>', unsafe_allow_html=True)
+        
+    with colB:
+        st.write('')
+        vis = df_ven.copy()
+        if tipos:
+            vis = vis[vis["Tipo"].isin(tipos)]
+        vis = vis[(vis["CD"] >= faixa_cd[0]) & (vis["CD"] <= faixa_cd[1])]
+
+        if ordem == "Nome (A→Z)":
+            vis = vis.sort_values("Veneno")
+        elif ordem == "CD (↑)":
+            vis = vis.sort_values("CD")
+        elif ordem == "Preço (↑)":
+            vis = vis.sort_values("Preço_num")
+        elif ordem == "Preço (↓)":
+            vis = vis.sort_values("Preço_num", ascending=False)
+
+
+
+        # ======= TABELA ESTILIZADA (apenas visual) =======
+        # CORREÇÃO do erro: cada linha é uma Series; usamos get() em vez de .map()
+        def _styler(row: pd.Series) -> pd.Series:
+            colors = {
+                "Contato":   "rgba(0,255,170,.06)",
+                "Ferimento": "rgba(0,196,255,.06)",
+                "Inalação":  "rgba(187,128,255,.07)",
+                "Ingestão":  "rgba(255,200,120,.07)",
+            }
+            bg = colors.get(row["Tipo"], "rgba(255,255,255,.02)")
+            cols = ["Veneno", "Tipo", "CD", "Efeito", "Preço"]
+            return pd.Series({c: f"background-color: {bg}" for c in cols})
+
+        mostrar = vis.drop(columns=["Preço_num"])
+
+        # altura dinâmica para exibir todas as linhas sem scroll vertical
+        altura = min(1000, int((mostrar.shape[0] + 1) * 36))  # coloca um teto para não estourar a página
+
+        st.dataframe(
+            mostrar.style.apply(_styler, axis=1),
+            use_container_width=True,
+            hide_index=True,
+            height=altura,
+            column_config={
+                "Veneno": st.column_config.TextColumn("Veneno"),
+                "Tipo":   st.column_config.TextColumn("Tipo"),
+                "CD":     st.column_config.NumberColumn("CD", format="%d"),
+                "Efeito": st.column_config.TextColumn("Efeito", width="medium"),
+                "Preço":  st.column_config.TextColumn("Preço"),
+            }
+        )
+
+        st.markdown('</div>', unsafe_allow_html=True)
+
 
 with tab4:
-    ch1, ch2 = st.columns([3,1])
+    ch1, ch2, ch3 = st.columns([2,2,1])
     with ch1:
+        st.title('A infancia e crescimento')
         st.write("""
         Em meio às florestas selvagens e hostis de **Lamnor**, nasceu **Quill**, uma pequena goblin de olhos brilhantes e mente inquieta.  
         Diferente da maioria de sua raça, ela não veio de uma tribo — cresceu isolada, numa cabana de madeira coberta de musgo, cercada por árvores e pelo constante som de predadores espreitando.
@@ -805,9 +879,109 @@ with tab4:
         Agora caminha em direção à civilização — em busca de refúgio, respostas...  
         e da voz que ainda sussurra em seus sonhos.
         """)
-
+    
     with ch2:
+        st.title('A travessia para Arton')
+        st.write("""  
+        Lamnor nunca foi um bom lugar para alguém como Quill.  
+        Mesmo entre goblins, ela era estranha. Pequena demais, feia até demais, com dentes faltando e com olhos que pareciam sempre pensar em algo que ninguém queria saber o que era.  
+        Depois que **Vin’Ya** desapareceu, Quill tentou viver entre tribos menores que vagavam perto das ruínas, mas não demorou para ser expulsa.  
+
+        “Essa goblin fala sozinha, coisa boa não é”, diziam.  
+        E de fato, ela falava. Baixo, quase sussurrando, respondendo a perguntas que ninguém fazia.  
+
+        A voz — aquela que ela nunca contou a ninguém exceto **Vin'Ya** — era a única que permanecia.  
+        > “Segue para o norte. O ar lá é menos podre. Vai onde ainda há homens, e aprende com eles.”  
+
+        Assim começou a jornada.  
+        Caminhou por trilhas abandonadas, dormiu em templos queimados e comeu o que achava nas carcaças deixadas por caçadores.  
+        Às vezes, encontrava outros viajantes — soldados desgarrados da **Aliança Negra**, ou mercadores desesperados tentando sair do continente.  
+        Todos olhavam para ela com nojo ou desprezo.  
+
+        Certa noite, encontrou um grupo de contrabandistas que cruzaria o **Istmo de Hangpharstyth**, o estreito pedaço de terra que ligava **Lamnor** a **Ramnor**.  
+        Fingiu ser muda e se ofereceu para carregar mantimentos.  
+        Riram dela, mas aceitaram. Afinal, ninguém recusava braços extras.  
+
+        A viagem foi lenta. O istmo era úmido e cheio de insetos asquerosos, e as noites traziam o som distante de tambores goblinóides.  
+        Quill quase não dormia.  
+        A voz falava o tempo todo:  
+        > “Eles te desprezam, mas precisam de ti. Aprende. Observa.”  
+
+        Ela observava.  
+        Aprendeu a limpar peixe, a remendar velas de tecido, a reconhecer o gosto do sal que enferruja o metal.  
+        Em alguns dias, ajudou a remendar feridas — não por bondade, mas porque queria ver o efeito das ervas que encontrava no caminho.  
+
+        Quando o grupo chegou ao litoral de **Ramnor**, os contrabandistas desembarcaram rápido, sem olhar para trás.  
+        Quill ficou ali, com um saco de trapos e uma pequena foice amarrada ao cinto.  
+        O mar à frente era imenso, mas a voz ainda estava lá, calma:  
+        > “Chegaste, pequena. Agora, rasteja entre eles. Aprende o que fingem esconder.”  
+
+        Ninguém sabia quem ela era, e ninguém se importava.  
+        Apenas mais uma criatura feia vinda do sul, dormindo em vielas, roubando o que podia.  
+        Mas para Quill, era o começo.  
+        O continente novo tinha cheiro de metal e fumaça, e ela sentia que, dessa vez, encontrara um lugar para crescer.  
+        """)
+    with ch3:
         st.subheader("Vin'Ya")
         st.image('vinya.jpeg')
+
 with tab5:
-    st.image('artonmapa.jpg')
+    IMG = "artonmapa.jpg"  # <- sua imagem do mapa
+    W, H = Image.open(IMG).size  # largura, altura em px
+
+    bounds = [[0, 0], [H, W]]  # (y,x) superior-esq -> inferior-dir
+
+    m = folium.Map(
+        location=[H/2, W/2],
+        crs="Simple",
+        tiles=None,
+        zoom_start=0,
+        zoom_control=True,
+        prefer_canvas=True,
+    )
+    # aceitar zoom fracionado p/ encaixar perfeitamente
+    m.options["zoomSnap"] = 0.1
+    m.options["zoomDelta"] = 0.1
+
+    # overlay da imagem
+    folium.raster_layers.ImageOverlay(
+        image=IMG,
+        bounds=bounds,
+        opacity=1.0,
+        interactive=True,
+        cross_origin=False,
+    ).add_to(m)
+
+    # popup de clique (pixels)
+    folium.LatLngPopup().add_to(m)
+
+    # garantir enquadramento inicial
+    m.fit_bounds(bounds)
+    m.options["maxBounds"] = bounds
+    m.options["maxBoundsViscosity"] = 1.0
+
+    # === JS: define minZoom para que a imagem SEMPRE cubra o viewport ===
+    template = Template(f"""
+    {{% macro script(this, kwargs) %}}
+    var map = {m.get_name()};
+    var bounds = L.latLngBounds([[0,0],[{H},{W}]]);
+    function setMinZoomToCover() {{
+    var z = map.getBoundsZoom(bounds, false); // 'false' => bounds cobrem o viewport (sem borda)
+    map.setMinZoom(z);
+    }}
+    setMinZoomToCover();
+    map.on('resize', setMinZoomToCover); // recalcula se o container mudar
+    {{% endmacro %}}
+    """)
+    macro = MacroElement()
+    macro._template = template
+    m.get_root().add_child(macro)
+
+    # render
+    st_data = st_folium(m, height=min(900, H), width=None)
+
+    # opcional: ler clique
+    if st_data and st_data.get("last_clicked"):
+        y = int(st_data["last_clicked"]["lat"])
+        x = int(st_data["last_clicked"]["lng"])
+        st.caption(f"Coordenadas do clique (pixels): x={x}, y={y}")
