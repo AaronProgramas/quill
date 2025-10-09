@@ -23,7 +23,7 @@ Contém a ficha base, desde os atributos principais até os ataques e o que infl
 Clona o repositório e instala as dependências:
 
 ```bash
-git clone https://github.com/AaronPrograms/quill.git
+git clone https://github.com/AaronPrograms/quill
 cd quill
 pip install -r requirements.txt
 ```
