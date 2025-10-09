@@ -23,8 +23,8 @@ Contém a ficha base, desde os atributos principais até os ataques e o que infl
 Clona o repositório e instala as dependências:
 
 ```bash
-git clone https://github.com/AaronPrograms/Quill.git
-cd Quill
+git clone https://github.com/AaronPrograms/quill.git
+cd quill
 pip install -r requirements.txt
 ```
 
@@ -44,7 +44,7 @@ Isso vai abrir o app direto no navegador.
 ## 🧪 Estrutura do projeto
 
 ```
-📁 Quill/
+📁 quill/
 ├── quill.py                # app principal
 ├── ataques_quill.py        # Funções para o ataque armado
 ├── artonmapa.png           # Mapa do continente Arton de Tormenta
